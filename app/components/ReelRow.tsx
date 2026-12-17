@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { formatDate, formatNumber } from '@/lib/client'
+import { formatDate, formatNumber } from '@/lib/format'
 import type { Reel, ReelStatus } from '@/lib/types'
 
 type Props = {

@@ -1,6 +1,6 @@
 import type { Analysis } from '@/app/api/analyze/route'
 import type { Balances } from '@/app/api/balance/route'
-import { parseInput, shortcodeOf } from './accounts'
+import { alreadyCollected, parseInput, shortcodeOf } from './accounts'
 import { LINK_TTL_MS, estimateCommentsCost, estimateCost, type ProfileInfo } from './apify'
 import { DEMO_ANALYSIS } from './demo'
 import { closeSession, pendingForSession } from './export-md'
@@ -41,12 +41,7 @@ export async function startScrape(
   if (!accounts.length && !reels.length) throw new Error('Не разобрал ни одного ника или ссылки')
 
   const project = pickProject(await loadDb(), projectId)
-  // Уже сканированные ленты второй раз не покупаем. Свои аккаунты собираем
-  // всегда: по ним смотрим, что залетело у нас.
-  const skipped = accounts.filter((name) => {
-    const known = project.accounts[name]
-    return known?.feedScanned && !known.isOwn && !own
-  })
+  const skipped = alreadyCollected(project, accounts, own)
   const fresh = accounts.filter((name) => !skipped.includes(name))
   // Ролик, который уже ушёл в файл, второй раз не разбираем.
   const exported = new Set(project.sessions.flatMap((s) => s.shortcodes))
@@ -246,15 +241,4 @@ export async function downloadSession(projectId: string, sessionId?: string): Pr
   link.download = `${slug}-${sessionId ? '' : 'все-сессии-'}${date}.md`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
-export function formatNumber(value: number | null): string {
-  if (value === null) return '—'
-  return value.toLocaleString('ru-RU').replace(/\s/g, ' ')
-}
-
-export function formatDate(iso: string): string {
-  if (!iso) return '—'
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('ru-RU')
 }

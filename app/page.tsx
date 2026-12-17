@@ -1,26 +1,31 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import type { Check } from './api/balance/route'
+import { AccountLink } from './components/AccountLink'
+import { AccountsTab } from './components/AccountsTab'
+import { CollectPanel } from './components/CollectPanel'
+import { DemoBanner } from './components/DemoBanner'
+import { EstimatePanel } from './components/EstimatePanel'
 import { KeysPanel } from './components/KeysPanel'
 import { ReelRow } from './components/ReelRow'
+import { SessionFiles } from './components/SessionFiles'
+import { SettingsTab } from './components/SettingsTab'
+import { Steps, type Step } from './components/Steps'
 import {
   analyzeReel,
   checkScrape,
   createSession,
   downloadSession,
   fetchDb,
-  formatNumber,
+  fetchEstimate,
   patchDb,
+  staleReels,
   startScrape,
   waitForScrape,
-  fetchEstimate,
-  staleReels,
   type Estimate,
 } from '@/lib/client'
-import { parseInput } from '@/lib/accounts'
-import { estimateCost } from '@/lib/apify'
 import { pendingForSession } from '@/lib/export-md'
+import { formatNumber, plural } from '@/lib/format'
 import { loadKeys } from '@/lib/keys'
 import { fitsDuration, isFresh, isViral, sortByImpact } from '@/lib/metrics'
 import type { Patch } from '@/lib/mutations'
@@ -107,6 +112,26 @@ export default function Page() {
     if (!name) return
     patchDb({ createProject: name }).then(setDb).catch((e: Error) => setError(e.message))
     setTab(loadKeys().apify ? 'reels' : 'keys')
+  }
+
+  function resetDemo() {
+    patchDb({ resetDemo: true }).then(setDb).catch((e: Error) => setError(e.message))
+    setError('')
+    setProgress('')
+    setRunMessage('')
+    setFilter('new')
+    setTab('reels')
+  }
+
+  function deleteProject() {
+    if (!db || !project) return
+    if (Object.keys(db.projects).length < 2) {
+      setError('Последний проект удалить нельзя')
+      return
+    }
+    if (window.confirm(`Удалить проект «${project.name}» со всеми роликами?`)) {
+      patchDb({ deleteProject: project.id }).then(setDb)
+    }
   }
 
   async function collect() {
@@ -282,15 +307,6 @@ export default function Page() {
   const dropped = all.filter((r) => r.status === 'dropped')
   const notAnalyzed = picked.filter((r) => !r.analyzedAt)
   const accountsCount = Object.keys(project.accounts).length
-  const parsed = parseInput(accountsInput)
-  const tooMany = parsed.accounts.length > 30
-  // Тот же отбор, что на сервере: сканированные ленты второй раз не покупаем, свои — всегда.
-  const knownInInput = parsed.accounts.filter((name) => {
-    const known = project.accounts[name]
-    return known?.feedScanned && !known.isOwn && !asOwn
-  })
-  const freshInInput = parsed.accounts.filter((name) => !knownInInput.includes(name))
-  const cost = estimateCost(freshInInput.length, project.settings.reelsPerAccount, parsed.reels.length)
   // Без подписчиков виральность не считается, а медиана на паре роликов врёт —
   // такие аккаунты надо чинить руками, иначе их залёты тихо выпадут из выборки.
   const hiddenFollowers = Object.values(project.accounts).filter((a) => !a.followers)
@@ -305,7 +321,7 @@ export default function Page() {
   // Шаги 1–2 — только подсказка, где ты в цикле; нажимается лишь анализ.
   // Цикл: вставил профили → отбираешь новые → запускаешь анализ → снова профили.
   const stage = runId ? 1 : fresh.length ? 1 : readyToLaunch ? 2 : 0
-  const steps = [
+  const steps: Step[] = [
     {
       title: 'Вставь профили',
       status: runId ? 'собираю ролики…' : stage === 0 ? (project.demo ? 'в своём проекте' : 'ссылки в поле ниже') : 'собрано',
@@ -351,94 +367,15 @@ export default function Page() {
         </button>
       </header>
 
-      {project.demo ? (
-        <section className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl bg-sun/40 p-4 text-sm">
-          <p className="min-w-0 flex-1 basis-72">
-            <b>Это демо, ключи не нужны.</b> Авторы и цифры вымышлены. Реши по новым роликам «Беру» или «Мимо», запусти
-            анализ внизу списка и получи файл. Готовый разбор уже можно посмотреть в «Отобранных».
-          </p>
-          <button onClick={createProject} className="pop rounded-full bg-text px-4 py-2 font-bold text-panel">
-            Попробовать на своих авторах
-          </button>
-          <button
-            onClick={() => {
-              patchDb({ resetDemo: true }).then(setDb).catch((e: Error) => setError(e.message))
-              setError('')
-              setProgress('')
-              setRunMessage('')
-              setFilter('new')
-              setTab('reels')
-            }}
-            className="rounded-full px-3 py-2 font-semibold hover:bg-panel"
-          >
-            Начать демо заново
-          </button>
-        </section>
-      ) : null}
+      {project.demo ? <DemoBanner onCreate={createProject} onReset={resetDemo} /> : null}
 
-      <ol className="mt-6 grid gap-2 sm:grid-cols-3 sm:gap-3">
-        {steps.map((step, i) => {
-          const body = (
-            <>
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold ${
-                  step.done ? 'bg-good text-panel' : 'bg-panel-soft text-text'
-                }`}
-              >
-                {step.done ? '✓' : i + 1}
-              </span>
-              <span className="min-w-0">
-                <span className="block font-bold leading-tight">{step.title}</span>
-                <span className="block text-sm text-muted">{step.status}</span>
-              </span>
-            </>
-          )
-          // Шаги — только указатель, где ты в цикле. Сама кнопка анализа внизу
-          // списка: туда приходишь, когда решил по последнему ролику.
-          const current = launching ? i === 2 : stage === i
-          return (
-            <li
-              key={step.title}
-              aria-current={current ? 'step' : undefined}
-              className={`flex items-center gap-3 rounded-3xl p-3 ${
-                launching && i === 2
-                  ? 'bg-accent text-panel [&_.text-muted]:text-panel/85'
-                  : `bg-panel ${current ? 'ring-2 ring-accent' : ''}`
-              }`}
-            >
-              {body}
-            </li>
-          )
-        })}
-      </ol>
+      <Steps steps={steps} current={launching ? 2 : stage} launching={launching} />
 
       {progress && !launching && filter !== 'picked' ? (
         <p className="mt-3 rounded-2xl bg-panel p-3 text-sm font-semibold">{progress}</p>
       ) : null}
 
-      {project.sessions.length ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">Готовые файлы:</span>
-          <button
-            onClick={() => downloadSession(project.id)}
-            className="rounded-full bg-accent px-3 py-1 font-semibold text-panel hover:opacity-90"
-            title="Все сессии проекта в одном файле"
-          >
-            Скачать одним файлом
-          </button>
-          {[...project.sessions].reverse().map((session) => (
-            <button
-              key={session.id}
-              onClick={() => downloadSession(project.id, session.id)}
-              className="rounded-full bg-panel px-3 py-1 font-semibold hover:bg-panel-soft"
-              title="Скачать этот файл ещё раз"
-            >
-              {formatSessionTime(session.createdAt)}, {session.shortcodes.length}{' '}
-              {plural(session.shortcodes.length, 'ролик', 'ролика', 'роликов')}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <SessionFiles project={project} />
 
       <nav className="mt-6 flex flex-wrap items-center gap-2">
         {(
@@ -471,79 +408,18 @@ export default function Page() {
           {/* Пока авторов нет, сбор — единственное, что можно сделать, поэтому
               открыт. Дальше он только занимает экран над списком роликов. */}
           {project.demo ? null : collectOpen || stage === 0 || runId ? (
-            <section className="mt-4 rounded-3xl bg-panel p-5">
-              <div className="flex items-start gap-3">
-                <h2 className="font-display text-lg font-bold">Добавить авторов</h2>
-                {stage !== 0 && !runId ? (
-                  <button
-                    onClick={() => setCollectOpen(false)}
-                    className="ml-auto rounded-full px-3 py-1 text-sm font-semibold text-muted hover:bg-panel-soft"
-                  >
-                    Свернуть
-                  </button>
-                ) : null}
-              </div>
-              <p className="mt-1 text-sm text-muted">
-                Ссылки на профили, по одному в строке, до 30 за раз: соберу по {project.settings.reelsPerAccount}{' '}
-                роликов с {formatDay(project.settings.sinceDate)} и покажу залетевшие. Ссылка на отдельный ролик — возьму
-                только его и сразу положу в «Отобранные».
-              </p>
-              <textarea
-                value={accountsInput}
-                onChange={(event) => setAccountsInput(event.target.value)}
-                rows={4}
-                placeholder={'https://www.instagram.com/username/\nhttps://www.instagram.com/reel/…'}
-                className={`mt-3 w-full text-sm ${tooMany ? 'border-warn' : ''}`}
-              />
-              {tooMany ? (
-                <p className="mt-2 rounded-2xl bg-accent-soft p-3 text-sm font-semibold text-warn">
-                  Профилей {parsed.accounts.length}, а за раз можно не больше 30. Убери {parsed.accounts.length - 30}{' '}
-                  и собери их следующим заходом.
-                </p>
-              ) : null}
-              {knownInInput.length ? (
-                <p className="mt-2 rounded-2xl bg-sun/40 p-3 text-sm">
-                  Уже в базе, собирать не буду: {knownInInput.map((n) => `@${n}`).join(', ')}.
-                </p>
-              ) : null}
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button
-                  onClick={collect}
-                  disabled={Boolean(runId) || tooMany || !(freshInInput.length || parsed.reels.length)}
-                  className="pop rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-panel"
-                >
-                  {runId ? 'Собираю…' : 'Собрать ролики'}
-                </button>
-                {freshInInput.length || parsed.reels.length ? (
-                  <span
-                    className="text-sm text-muted"
-                    title="Верхняя оценка по тарифу Apify: у многих авторов роликов за период меньше лимита"
-                  >
-                    {freshInInput.length ? `${freshInInput.length} проф.` : ''}
-                    {freshInInput.length && parsed.reels.length ? ' + ' : ''}
-                    {parsed.reels.length ? `${parsed.reels.length} рол.` : ''}, {usd(cost)} на Apify
-                  </span>
-                ) : null}
-                <label
-                  className="flex items-center gap-2 text-sm text-muted"
-                  title="Свои аккаунты собираются для сравнения: какие наши ролики залетают"
-                >
-                  <input
-                    type="checkbox"
-                    checked={asOwn}
-                    onChange={(event) => setAsOwn(event.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  это наши аккаунты
-                </label>
-                {runMessage ? <span className="text-sm font-semibold">{runMessage}</span> : null}
-              </div>
-              {skippedNow.length && !knownInInput.length ? (
-                <p className="mt-3 rounded-2xl bg-sun/40 p-3 text-sm">
-                  Не собирал, эти профили уже сканировали: {skippedNow.map((n) => `@${n}`).join(', ')}.
-                </p>
-              ) : null}
-            </section>
+            <CollectPanel
+              project={project}
+              input={accountsInput}
+              own={asOwn}
+              running={Boolean(runId)}
+              message={runMessage}
+              skipped={skippedNow}
+              onInput={setAccountsInput}
+              onOwn={setAsOwn}
+              onCollect={collect}
+              onCollapse={stage !== 0 && !runId ? () => setCollectOpen(false) : undefined}
+            />
           ) : (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
@@ -690,326 +566,15 @@ export default function Page() {
         </>
       ) : null}
 
-      {tab === 'accounts' ? (
-        <section className="mt-4 space-y-2">
-          {Object.values(project.accounts)
-            .sort((a, b) => b.viralCount - a.viralCount)
-            .map((account) => (
-              <div
-                key={account.username}
-                className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl bg-panel p-4 text-sm ${
-                  account.followers ? '' : 'ring-2 ring-sun'
-                }`}
-              >
-                <AccountLink username={account.username} demo={project.demo} className="font-display font-bold" />
-                <span className="rounded-full bg-sun/50 px-2.5 py-0.5 font-bold">
-                  залетело {account.viralCount}
-                </span>
-                <span className="text-muted">
-                  роликов {account.reelsCount}, обычно {formatNumber(Math.round(account.medianViews))} просмотров
-                </span>
-                <label className="flex items-center gap-2 text-muted">
-                  подписчиков
-                  <input
-                    type="number"
-                    defaultValue={account.followers ?? ''}
-                    placeholder="впиши"
-                    onBlur={(event) =>
-                      apply({ followers: [{ account: account.username, value: Number(event.target.value) }] })
-                    }
-                    className="w-28 py-1"
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-muted">
-                  <input
-                    type="checkbox"
-                    checked={account.isOwn}
-                    onChange={(event) => apply({ own: [{ account: account.username, value: event.target.checked }] })}
-                    className="h-4 w-4"
-                  />
-                  наш
-                </label>
-                <button
-                  onClick={() => {
-                    if (window.confirm(`Удалить @${account.username} и все его ролики из проекта?`)) {
-                      apply({ removeAccount: account.username })
-                    }
-                  }}
-                  className="ml-auto rounded-full px-3 py-1 text-muted hover:bg-accent-soft hover:text-warn"
-                >
-                  Удалить
-                </button>
-              </div>
-            ))}
-          {accountsCount === 0 ? (
-            <p className="rounded-3xl bg-panel p-6 text-center text-muted">
-              Авторов пока нет. Добавь их на вкладке «Ролики».
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+      {tab === 'accounts' ? <AccountsTab project={project} apply={apply} /> : null}
 
       {tab === 'keys' ? <KeysPanel /> : null}
 
       {tab === 'settings' ? (
         // key сбрасывает поля при смене проекта: иначе в них остаются значения
         // прошлого проекта и сохраняются в новый при уходе из поля.
-        <section key={project.id} className="mt-4 rounded-3xl bg-panel p-5">
-          <p className="text-sm text-muted">Всё сохраняется само, как только уходишь из поля.</p>
-
-          <div className="mt-4 grid gap-5 sm:grid-cols-2">
-            <label className="text-sm">
-              <span className="font-semibold">Название проекта</span>
-              <input
-                defaultValue={project.name}
-                onBlur={(event) => apply({ renameProject: event.target.value })}
-                className="mt-1 w-full"
-              />
-            </label>
-            <label className="text-sm">
-              <span className="font-semibold">Ниша</span>
-              <input
-                defaultValue={project.settings.niche}
-                placeholder="например, ремонт квартир"
-                onBlur={(event) => apply({ settings: { niche: event.target.value } })}
-                className="mt-1 w-full"
-              />
-              <span className="mt-1 block text-muted">Попадает в шапку готового файла.</span>
-            </label>
-
-            <label className="text-sm">
-              <span className="font-semibold">Когда ролик считается залетевшим</span>
-              <span className="block text-muted">Во сколько раз просмотров больше, чем подписчиков.</span>
-              <input
-                type="number"
-                step="0.5"
-                defaultValue={project.settings.viralityThreshold}
-                onBlur={(event) => apply({ settings: { viralityThreshold: Number(event.target.value) } })}
-                className="mt-1 w-full"
-              />
-            </label>
-            <label className="text-sm">
-              <span className="font-semibold">Если подписчики скрыты</span>
-              <span className="block text-muted">Во сколько раз больше просмотров, чем у обычного ролика автора.</span>
-              <input
-                type="number"
-                step="0.5"
-                defaultValue={project.settings.outlierThreshold}
-                onBlur={(event) => apply({ settings: { outlierThreshold: Number(event.target.value) } })}
-                className="mt-1 w-full"
-              />
-            </label>
-
-            <label className="text-sm">
-              <span className="font-semibold">Брать ролики начиная с</span>
-              <input
-                type="date"
-                defaultValue={project.settings.sinceDate}
-                onBlur={(event) => apply({ settings: { sinceDate: event.target.value } })}
-                className="mt-1 w-full"
-              />
-            </label>
-            <label className="text-sm">
-              <span className="font-semibold">Роликов с автора, максимум</span>
-              <span className="block text-muted">От этого числа зависит цена сбора.</span>
-              <input
-                type="number"
-                defaultValue={project.settings.reelsPerAccount}
-                onBlur={(event) => apply({ settings: { reelsPerAccount: Number(event.target.value) } })}
-                className="mt-1 w-full"
-              />
-            </label>
-            <label className="text-sm">
-              <span className="font-semibold">Комментариев на отобранный ролик</span>
-              <span className="block text-muted">Самые залайканные. Каждый стоит $0,001.</span>
-              <input
-                type="number"
-                defaultValue={project.settings.commentsPerReel}
-                onBlur={(event) => apply({ settings: { commentsPerReel: Number(event.target.value) } })}
-                className="mt-1 w-full"
-              />
-            </label>
-            <label className="text-sm">
-              <span className="font-semibold">Самый длинный ролик, сек</span>
-              <input
-                type="number"
-                defaultValue={project.settings.maxDurationSec}
-                onBlur={(event) => apply({ settings: { maxDurationSec: Number(event.target.value) } })}
-                className="mt-1 w-full"
-              />
-            </label>
-
-            <label className="flex items-start gap-3 text-sm sm:col-span-2">
-              <input
-                type="checkbox"
-                defaultChecked={project.settings.useOutlier}
-                onChange={(event) => apply({ settings: { useOutlier: event.target.checked } })}
-                className="mt-1 h-4 w-4"
-              />
-              <span>
-                <span className="font-semibold">Ловить залёты у больших авторов</span>
-                <span className="block text-muted">
-                  У автора с огромной аудиторией даже ролик на миллионы может не дотянуть до порога. Включи, и такие
-                  ролики попадут в «Новые», если они сильно выше его обычных.
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-3 text-sm sm:col-span-2">
-              <input
-                type="checkbox"
-                defaultChecked={project.settings.keepPinned}
-                onChange={(event) => apply({ settings: { keepPinned: event.target.checked } })}
-                className="mt-1 h-4 w-4"
-              />
-              <span>
-                <span className="font-semibold">Показывать закреплённые ролики любой давности</span>
-                <span className="block text-muted">
-                  Автор закрепляет наверху свои лучшие ролики, и они часто старше выбранной даты.
-                </span>
-              </span>
-            </label>
-          </div>
-
-          <div className="mt-6 border-t-2 border-dashed border-line pt-4">
-            <button
-              onClick={() => {
-                if (Object.keys(db.projects).length < 2) {
-                  setError('Последний проект удалить нельзя')
-                  return
-                }
-                if (window.confirm(`Удалить проект «${project.name}» со всеми роликами?`)) {
-                  patchDb({ deleteProject: project.id }).then(setDb)
-                }
-              }}
-              className="rounded-full px-3 py-1 text-sm text-muted hover:bg-accent-soft hover:text-warn"
-            >
-              Удалить проект
-            </button>
-          </div>
-        </section>
+        <SettingsTab key={project.id} project={project} apply={apply} onDelete={deleteProject} />
       ) : null}
     </main>
   )
-}
-
-/** Вымышленный ник мог бы совпасть с настоящим, поэтому в демо ссылок нет. */
-function AccountLink({ username, demo, className }: { username: string; demo?: boolean; className: string }) {
-  if (demo) return <span className={className}>@{username}</span>
-  return (
-    <a
-      href={`https://www.instagram.com/${username}/`}
-      target="_blank"
-      rel="noreferrer"
-      className={`${className} hover:text-accent`}
-    >
-      @{username}
-    </a>
-  )
-}
-
-/** Меньше цента показываем честно, а не «$0.00». */
-function usd(value: number): string {
-  return value < 0.01 ? 'меньше $0,01' : `≈ $${value.toFixed(2).replace('.', ',')}`
-}
-
-/** Расчёт перед анализом: сколько уйдёт в каждый сервис и что останется на счету. */
-function EstimatePanel({ estimate }: { estimate: Estimate }) {
-  const { balances, demo } = estimate
-  const apify = balances?.apify?.ok ? balances.apify.value : null
-  const apifyLeft = apify ? apify.includedUsd - apify.usedUsd : null
-  const apifyCost = estimate.links + estimate.comments
-  const credits = balances?.openrouter?.ok ? balances.openrouter.value : null
-  const total = apifyCost + estimate.vision
-
-  function balanceText(check: Check<unknown> | undefined, text: string | null): string {
-    if (demo) return 'в демо деньги не тратятся'
-    if (check === null) return 'ключ не вписан'
-    if (check && !check.ok) return check.error
-    return text ?? 'баланс не узнать'
-  }
-
-  const rows = [
-    {
-      service: 'Apify',
-      what: [
-        estimate.staleReels ? `обновить ссылки на видео (${estimate.staleReels}) ${usd(estimate.links)}` : '',
-        `лучшие комментарии ${usd(estimate.comments)}`,
-      ]
-        .filter(Boolean)
-        .join(', '),
-      cost: apifyCost,
-      balance: balanceText(
-        balances?.apify,
-        apify && apifyLeft !== null
-          ? `осталось $${money(apifyLeft)} из $${money(apify.includedUsd)} по тарифу, сброс ${formatDay(apify.resetAt)}`
-          : null,
-      ),
-      short: apifyLeft !== null && apifyCost > apifyLeft,
-    },
-    {
-      service: 'OpenRouter',
-      what: `разбор видеоряда, ${estimate.modelName}`,
-      cost: estimate.vision,
-      balance: balanceText(balances?.openrouter, credits === null ? null : `на балансе $${money(credits)}`),
-      short: credits !== null && estimate.vision > credits,
-    },
-    {
-      service: 'Groq',
-      what: 'расшифровка речи',
-      cost: 0,
-      balance: balanceText(balances?.groq, 'бесплатно'),
-      short: false,
-    },
-  ]
-
-  return (
-    <div className="w-full max-w-xl text-left">
-      <p className="text-center font-display text-lg font-bold">
-        {estimate.reels} {plural(estimate.reels, 'ролик', 'ролика', 'роликов')}, около {estimate.minutes} мин
-      </p>
-      <ul className="mt-3 space-y-2">
-        {rows.map((row) => (
-          <li key={row.service} className={`rounded-2xl p-3 ${row.short ? 'bg-accent-soft' : 'bg-panel-soft'}`}>
-            <div className="flex items-baseline gap-3">
-              <span className="font-bold">{row.service}</span>
-              <span className="ml-auto font-bold">{row.cost ? usd(row.cost) : '$0'}</span>
-            </div>
-            <div className="text-sm text-muted">{row.what}</div>
-            <div className={`text-sm ${row.short ? 'font-semibold text-warn' : 'text-muted'}`}>
-              {row.short ? `Не хватит: ${row.balance}` : row.balance}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-center text-sm">
-        {demo ? 'По-настоящему это стоило бы' : 'Всего'} <b>{usd(total)}</b>. Это верхняя оценка: у многих роликов
-        комментариев меньше лимита.
-      </p>
-    </div>
-  )
-}
-
-function money(value: number): string {
-  return value.toFixed(2).replace('.', ',')
-}
-
-/** За день бывает несколько сессий — без времени файлы не различить. */
-function formatSessionTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return `${date.toLocaleDateString('ru-RU')} в ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-}
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return one
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
-  return many
-}
-
-function formatDay(iso: string): string {
-  if (!iso) return 'любой даты'
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('ru-RU')
 }

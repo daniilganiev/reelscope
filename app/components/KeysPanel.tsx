@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { Balances } from '@/app/api/balance/route'
 import { fetchBalances } from '@/lib/client'
+import { money } from '@/lib/format'
 import { EMPTY_KEYS, clearKeys, isValidKey, loadKeys, saveKeys, type Keys } from '@/lib/keys'
 import { reelCost, videoModels, type VideoModel } from '@/lib/models'
 
@@ -39,10 +40,10 @@ function verdict(id: 'apify' | 'groq' | 'openrouter', result: Balances): { ok: b
   if (!check.ok) return { ok: false, text: check.error.split(':')[0] }
   if (id === 'apify' && result.apify?.ok) {
     const { includedUsd, usedUsd } = result.apify.value
-    return { ok: true, text: `Работает, осталось $${(includedUsd - usedUsd).toFixed(2).replace('.', ',')} в этом месяце` }
+    return { ok: true, text: `Работает, осталось $${money(includedUsd - usedUsd)} в этом месяце` }
   }
   if (id === 'openrouter' && result.openrouter?.ok && result.openrouter.value !== null) {
-    return { ok: true, text: `Работает, на балансе $${result.openrouter.value.toFixed(2).replace('.', ',')}` }
+    return { ok: true, text: `Работает, на балансе $${money(result.openrouter.value)}` }
   }
   return { ok: true, text: 'Работает' }
 }

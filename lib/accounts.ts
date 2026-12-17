@@ -1,3 +1,5 @@
+import type { Project } from './types'
+
 export type ParsedInput = {
   accounts: string[]
   /** Ссылки на отдельные ролики: их собираем помимо лент аккаунтов. */
@@ -35,10 +37,17 @@ export function parseInput(input: string): ParsedInput {
   return { accounts: [...accounts], reels: [...reels] }
 }
 
-export function parseAccounts(input: string): string[] {
-  return parseInput(input).accounts
-}
-
 export function shortcodeOf(url: string): string {
   return url.match(/\/reel\/([A-Za-z0-9_-]+)/)?.[1] ?? ''
+}
+
+/**
+ * Уже сканированные ленты второй раз не покупаем. Свои аккаунты собираем
+ * всегда: по ним смотрим, что залетело у нас.
+ */
+export function alreadyCollected(project: Project, names: string[], own: boolean): string[] {
+  return names.filter((name) => {
+    const known = project.accounts[name]
+    return known?.feedScanned && !known.isOwn && !own
+  })
 }

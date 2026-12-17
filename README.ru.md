@@ -2,6 +2,8 @@
 
 # Reelscope
 
+[![CI](https://github.com/daniilganiev/reelscope/actions/workflows/ci.yml/badge.svg)](https://github.com/daniilganiev/reelscope/actions/workflows/ci.yml)
+
 Инструмент для контент-продюсера: находит ролики, которые набрали намного больше просмотров, чем у автора подписчиков, и разбирает, почему они залетели. На выходе файл `.md`, по которому удобно писать сценарии.
 
 **[Открыть демо](https://reelscope-livid.vercel.app)** — работает сразу, без ключей и регистрации.
@@ -76,7 +78,7 @@ npm run dev
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4. Базы данных нет.
 
-- `app/page.tsx` — интерфейс, `app/components` — карточка ролика и вкладка с ключами
+- `app/page.tsx` — интерфейс, `app/components` — его панели и вкладки
 - `app/api/scrape` — запуск сбора и чтение результатов
 - `app/api/analyze` — разбор одного ролика
 - `app/api/balance` — проверка ключей и остатки на счетах
@@ -85,6 +87,7 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4. Базы данных нет.
 - `lib/storage.ts`, `lib/mutations.ts` — база в браузере и её изменения
 - `lib/export-md.ts` — готовый файл
 - `lib/demo.ts` — данные для демо
+- `tests` — метрики, разбор ссылок, слияние сборов и готовый файл; запуск: `npm test`
 
 ## Лицензия
 

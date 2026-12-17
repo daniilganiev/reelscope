@@ -2,6 +2,8 @@
 
 # Reelscope
 
+[![CI](https://github.com/daniilganiev/reelscope/actions/workflows/ci.yml/badge.svg)](https://github.com/daniilganiev/reelscope/actions/workflows/ci.yml)
+
 A tool for content producers. It finds Instagram Reels that got far more views than their author has followers and breaks down why they took off. The result is a single `.md` file to write new scripts from.
 
 **[Open the demo](https://reelscope-livid.vercel.app)** — it works right away, no keys or sign-up. The interface is in Russian.
@@ -76,7 +78,7 @@ Open `http://localhost:3000`. No environment variables are needed.
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4. There is no database.
 
-- `app/page.tsx` — the interface; `app/components` — the Reel card and the keys tab
+- `app/page.tsx` — the interface; `app/components` — its panels and tabs
 - `app/api/scrape` — starts a collection run and reads the results
 - `app/api/analyze` — analyzes a single Reel
 - `app/api/balance` — checks keys and balances
@@ -85,6 +87,7 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4. There is no database.
 - `lib/storage.ts`, `lib/mutations.ts` — browser storage and changes to it
 - `lib/export-md.ts` — the final file
 - `lib/demo.ts` — demo data
+- `tests` — metrics, link parsing, merging runs and the final file; run with `npm test`
 
 ## License
 
