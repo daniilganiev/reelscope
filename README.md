@@ -1,85 +1,91 @@
+**English** · [Русский](README.ru.md)
+
 # Reelscope
 
-Инструмент для контент-продюсера: находит ролики, которые набрали намного больше просмотров, чем у автора подписчиков, и разбирает, почему они залетели. На выходе файл `.md`, по которому удобно писать сценарии.
+A tool for content producers. It finds Instagram Reels that got far more views than their author has followers and breaks down why they took off. The result is a single `.md` file to write new scripts from.
 
-**[Открыть демо](https://reelscope-livid.vercel.app)** — работает сразу, без ключей и регистрации.
+**[Open the demo](https://reelscope-livid.vercel.app)** — it works right away, no keys or sign-up. The interface is in Russian.
 
-## Экраны
+## Screens
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/screens/01-pick.png" width="100%" alt="Отбор залетевших"><br><sub>Отбор залетевших</sub></td>
-<td width="50%" align="center"><img src="docs/screens/02-analysis.png" width="100%" alt="Разбор ролика"><br><sub>Разбор ролика</sub></td>
+<td width="50%" align="center"><img src="docs/screens/01-pick.png" width="100%" alt="Picking viral Reels"><br><sub>Picking viral Reels</sub></td>
+<td width="50%" align="center"><img src="docs/screens/02-analysis.png" width="100%" alt="Reel breakdown"><br><sub>Reel breakdown</sub></td>
 </tr>
 </table>
 
 <table>
 <tr>
-<td width="33%" align="center"><img src="docs/screens/03-estimate.png" width="100%" alt="Расчёт цены"><br><sub>Расчёт цены</sub></td>
-<td width="33%" align="center"><img src="docs/screens/04-settings.png" width="100%" alt="Настройки"><br><sub>Настройки</sub></td>
-<td width="34%" align="center"><img src="docs/screens/05-keys.png" width="100%" alt="Свои ключи"><br><sub>Свои ключи</sub></td>
+<td width="33%" align="center"><img src="docs/screens/03-estimate.png" width="100%" alt="Cost estimate"><br><sub>Cost estimate</sub></td>
+<td width="33%" align="center"><img src="docs/screens/04-settings.png" width="100%" alt="Settings"><br><sub>Settings</sub></td>
+<td width="34%" align="center"><img src="docs/screens/05-keys.png" width="100%" alt="Your own keys"><br><sub>Your own keys</sub></td>
 </tr>
 </table>
 
-## Зачем
+## Why
 
-Чтобы понять, что работает в нише, приходится вручную листать десятки профилей, сверять просмотры с подписчиками и пересматривать ролики с блокнотом. Инструмент забирает рутину себе, а человеку оставляет решение, какие ролики брать в работу.
+Finding out what works in a niche usually means scrolling through dozens of profiles, comparing views with follower counts and rewatching videos with a notebook. Reelscope takes over the routine and leaves the choice of Reels to a person.
 
-1. **Сбор.** Вставляешь до 30 профилей, инструмент собирает их ролики и число подписчиков.
-2. **Отбор.** Показывает только залетевшие. По каждому решаешь: «Беру» или «Мимо».
-3. **Анализ.** Расшифровывает речь, разбирает видеоряд (хук, структура, текст на экране, монтаж, формула) и собирает самые залайканные комментарии.
-4. **Файл.** Всё складывается в один `.md`.
+1. **Collect.** Paste up to 30 profiles, and the tool gathers their Reels and follower counts.
+2. **Pick.** Only the Reels that took off are shown. Keep or skip each one.
+3. **Analyze.** It transcribes the speech, describes the video (hook, structure, on-screen text, editing, reusable formula) and collects the most liked comments.
+4. **Export.** Everything goes into one `.md` file.
 
-## Попробовать
+## Try it
 
-При первом открытии загружается демо с вымышленными авторами. В нём можно пройти путь от отбора до готового файла без ключей и регистрации.
+The first visit opens a demo with fictional authors. You can go from picking Reels to a finished file without any keys.
 
-Чтобы собрать настоящие ролики, создай свой проект и впиши ключи на вкладке «Ключи»:
+To work with real Reels, create a project and add your keys on the «Ключи» (Keys) tab:
 
-| Сервис | Зачем | Нужен |
+| Service | Used for | Required |
 |---|---|---|
-| [Apify](https://console.apify.com/settings/integrations) | ролики, подписчики, комментарии | обязательно |
-| [OpenRouter](https://openrouter.ai/settings/keys) | разбор видеоряда, модель можно выбрать | обязательно |
-| [Groq](https://console.groq.com/keys) | расшифровка речи | по желанию |
+| [Apify](https://console.apify.com/settings/integrations) | Reels, follower counts, comments | yes |
+| [OpenRouter](https://openrouter.ai/settings/keys) | video breakdown, with a choice of models | yes |
+| [Groq](https://console.groq.com/keys) | speech transcription | optional |
 
-Перед анализом инструмент показывает примерную цену и остатки на счетах.
+Before each analysis the tool shows an estimated cost and your remaining balances.
 
-## Запуск у себя
+## Run locally
 
-Нужен [Node.js](https://nodejs.org) 20.9 или новее.
+Requires [Node.js](https://nodejs.org) 20.9 or newer.
 
 ```
 npm install
 npm run dev
 ```
 
-Открыть `http://localhost:3000`. Переменные окружения не нужны.
+Open `http://localhost:3000`. No environment variables are needed.
 
-## Что с ключами и данными
+## Keys and data
 
-- Ключи лежат в `localStorage`, проекты и ролики — в IndexedDB. Всё остаётся в браузере посетителя.
-- Во время сбора и анализа ключи уходят на сервер в заголовках запроса, а он передаёт их сервисам. На сервере ничего не сохраняется.
-- Видео сервер скачивает только с адресов Instagram, поэтому использовать его как прокси не выйдет.
+- Keys are kept in `localStorage`, projects and Reels in IndexedDB. Everything stays in the visitor's browser.
+- During collection and analysis the keys are sent to the server in request headers, and the server passes them on to the services. It stores nothing.
+- The server downloads media only from Instagram hosts, so it cannot be used as an open proxy.
 
-## Решения, которые экономят деньги и время
+## Decisions that save time and money
 
-- **Профиль собирается один раз.** Повторно вставленный автор виден ещё до запуска и в новый сбор не идёт.
-- **Расшифровывается звуковая дорожка, а не видео:** она намного легче и помещается в лимит Groq.
-- **Ролики под чужую музыку не расшифровываются:** иначе слова песни попали бы в файл как речь автора.
-- **Виральность считается по подписчикам, а если они скрыты — по медиане автора.**
-- **Тяжёлые видео сжимаются через ffmpeg,** потому что OpenRouter не принимает большие файлы.
-- **Выбранная модель не ответила** — подключаются бесплатные запасные.
+- **Each profile is collected once.** Authors already in the project are flagged before the run and left out of it.
+- **The audio track is transcribed, not the video.** It is much smaller and fits Groq's limit.
+- **Reels set to someone else's music are not transcribed.** Otherwise the lyrics would end up in the file as the author's speech.
+- **Virality is measured against followers.** If the count is hidden, the author's median views are used instead.
+- **Heavy videos are compressed with ffmpeg,** because OpenRouter does not accept large files.
+- **If the chosen model does not respond,** free fallback models take over.
 
-## Как устроено
+## How it is built
 
-Next.js 16, React 19, TypeScript, Tailwind CSS 4. Базы данных нет.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4. There is no database.
 
-- `app/page.tsx` — интерфейс, `app/components` — карточка ролика и вкладка с ключами
-- `app/api/scrape` — запуск сбора и чтение результатов
-- `app/api/analyze` — разбор одного ролика
-- `app/api/balance` — проверка ключей и остатки на счетах
-- `lib/apify.ts`, `lib/groq.ts`, `lib/openrouter.ts` — внешние сервисы
-- `lib/metrics.ts` — виральность, отклонение от медианы, фильтры
-- `lib/storage.ts`, `lib/mutations.ts` — база в браузере и её изменения
-- `lib/export-md.ts` — готовый файл
-- `lib/demo.ts` — данные для демо
+- `app/page.tsx` — the interface; `app/components` — the Reel card and the keys tab
+- `app/api/scrape` — starts a collection run and reads the results
+- `app/api/analyze` — analyzes a single Reel
+- `app/api/balance` — checks keys and balances
+- `lib/apify.ts`, `lib/groq.ts`, `lib/openrouter.ts` — external services
+- `lib/metrics.ts` — virality, deviation from the median, filters
+- `lib/storage.ts`, `lib/mutations.ts` — browser storage and changes to it
+- `lib/export-md.ts` — the final file
+- `lib/demo.ts` — demo data
+
+## License
+
+[MIT](LICENSE)
